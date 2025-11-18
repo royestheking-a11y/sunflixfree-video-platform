@@ -19,9 +19,13 @@ import { Settings } from '../src/api/models/Settings.js';
 
 const app = express();
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-in-production';
-const DB_NAME = process.env.VITE_DB_NAME || 'sunflix';
-// Get MongoDB URI and ensure database name is included
-let MONGODB_URI = process.env.VITE_MONGODB_URI || process.env.MONGODB_URI;
+const DB_NAME = process.env.VITE_DB_NAME || process.env.DB_NAME || 'sunflix';
+
+// IMPORTANT: In Vercel serverless functions, VITE_ prefixed variables are NOT available at runtime
+// Use MONGODB_URI (without VITE_ prefix) for serverless functions
+// VITE_MONGODB_URI is only for frontend build-time
+let MONGODB_URI = process.env.MONGODB_URI || process.env.VITE_MONGODB_URI;
+
 // If URI doesn't include database name, add it
 if (MONGODB_URI && !MONGODB_URI.includes('/' + DB_NAME) && !MONGODB_URI.includes('/' + DB_NAME + '?')) {
   // Replace the last part of the connection string with database name
@@ -30,6 +34,14 @@ if (MONGODB_URI && !MONGODB_URI.includes('/' + DB_NAME) && !MONGODB_URI.includes
   const queryString = uriParts[1] || '';
   MONGODB_URI = baseUri.replace(/\/$/, '') + '/' + DB_NAME + (queryString ? '?' + queryString : '');
 }
+
+// Log environment status (for debugging - remove in production if needed)
+console.log('Environment check:', {
+  hasMongoURI: !!MONGODB_URI,
+  hasJWTSecret: !!JWT_SECRET,
+  dbName: DB_NAME,
+  nodeEnv: process.env.NODE_ENV
+});
 
 // Middleware
 app.use(cors());
@@ -44,7 +56,9 @@ if (!cached) {
 
 const connectToDatabase = async () => {
   if (!MONGODB_URI) {
-    throw new Error('MongoDB URI is not configured. Please set VITE_MONGODB_URI or MONGODB_URI environment variable.');
+    const errorMsg = 'MongoDB URI is not configured. Please set MONGODB_URI environment variable in Vercel dashboard. Note: VITE_ prefixed variables are NOT available in serverless functions.';
+    console.error(errorMsg);
+    throw new Error(errorMsg);
   }
 
   if (cached.conn) {
@@ -86,7 +100,16 @@ const ensureConnection = async (req, res, next) => {
     next();
   } catch (error) {
     console.error('Database connection error:', error);
-    res.status(500).json({ error: 'Database connection failed' });
+    console.error('Error details:', {
+      message: error.message,
+      hasMongoURI: !!MONGODB_URI,
+      mongoURILength: MONGODB_URI ? MONGODB_URI.length : 0
+    });
+    res.status(500).json({ 
+      error: 'Database connection failed',
+      message: error.message,
+      hint: 'Check Vercel environment variables. Use MONGODB_URI (not VITE_MONGODB_URI) for serverless functions.'
+    });
   }
 };
 
