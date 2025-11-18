@@ -44,14 +44,17 @@ export function AuthProvider({ children }: any) {
             const userData = JSON.parse(savedUser);
             // Verify token is still valid
             const response = await apiClient.get('/api/auth/me');
-            if (response) {
-              setUser(response);
+            if (response && response.data) {
+              setUser(response.data);
+              // Update localStorage with fresh user data
+              localStorage.setItem('sunflix-user', JSON.stringify(response.data));
             } else {
               // Token invalid, clear storage
               localStorage.removeItem('sunflix-token');
               localStorage.removeItem('sunflix-user');
             }
           } catch (error) {
+            // Token invalid or expired, clear storage
             localStorage.removeItem('sunflix-token');
             localStorage.removeItem('sunflix-user');
           }
@@ -151,13 +154,14 @@ export function AuthProvider({ children }: any) {
       const userId = user.id || user._id;
       const response = await apiClient.put(`/api/users/${userId}`, updates);
       
-      if (response) {
-        const updatedUser = { ...user, ...response };
+      if (response && response.data) {
+        const updatedUser = { ...user, ...response.data };
         setUser(updatedUser);
         localStorage.setItem('sunflix-user', JSON.stringify(updatedUser));
       }
     } catch (error) {
       console.error('Error updating profile:', error);
+      throw error;
     }
   };
 

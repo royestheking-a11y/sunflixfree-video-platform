@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
-import { getAllAds, updateAd } from '../lib/mongodb-storage';
 import { motion } from 'framer-motion';
+import apiClient from '../lib/api-client';
 
 interface AdBannerProps {
   position: 'banner' | 'sidebar' | 'between-rows';
@@ -13,22 +13,31 @@ export function AdBanner({ position, className = '' }: AdBannerProps) {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const ads = await getAllAds();
-      const available = (ads || []).filter((a: any) => a.active && a.position === position);
-      if (!mounted) return;
-      if (available.length === 0) {
-        setAd(null);
-        return;
-      }
-      const picked = available[Math.floor(Math.random() * available.length)];
-      setAd(picked);
-      // increment impression count (best-effort)
       try {
-        await updateAd(picked.id, { impressions: (picked.impressions || 0) + 1 });
-      } catch (e) {
-        // ignore
-        // eslint-disable-next-line no-console
-        console.error('Failed to track ad impression', e);
+        const response = await apiClient.get('/api/ads');
+        const ads = response.data || [];
+        const available = ads.filter((a: any) => a.active && a.position === position);
+        if (!mounted) return;
+        if (available.length === 0) {
+          setAd(null);
+          return;
+        }
+        const picked = available[Math.floor(Math.random() * available.length)];
+        setAd(picked);
+        // increment impression count (best-effort)
+        try {
+          const adId = picked._id || picked.id;
+          await apiClient.put(`/api/ads/${adId}`, { 
+            ...picked, 
+            impressions: (picked.impressions || 0) + 1 
+          });
+        } catch (e) {
+          // ignore - best effort tracking
+          console.error('Failed to track ad impression', e);
+        }
+      } catch (error) {
+        console.error('Error loading ads:', error);
+        setAd(null);
       }
     })();
     return () => { mounted = false; };
@@ -37,15 +46,22 @@ export function AdBanner({ position, className = '' }: AdBannerProps) {
   const handleClick = async () => {
     if (ad) {
       try {
-        await updateAd(ad.id, { clicks: (ad.clicks || 0) + 1 });
+        const adId = ad._id || ad.id;
+        await apiClient.put(`/api/ads/${adId}`, { 
+          ...ad, 
+          clicks: (ad.clicks || 0) + 1 
+        });
       } catch (e) {
-        // ignore
-        // eslint-disable-next-line no-console
+        // ignore - best effort tracking
         console.error('Failed to track ad click', e);
       }
       window.open(ad.clickUrl, '_blank');
     }
   };
+
+  if (!ad) {
+    return null;
+  }
 
   return (
     <motion.div

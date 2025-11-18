@@ -23,7 +23,6 @@ export function UserProfilePage() {
   const [avatar, setAvatar] = useState(user?.avatar || '');
   const [allVideos, setAllVideos] = useState<Video[]>([]);
   const [watchHistory, setWatchHistory] = useState<any[]>([]);
-  const [likedVideos, setLikedVideos] = useState<Video[]>([]);
   const [favoriteVideos, setFavoriteVideos] = useState<Video[]>([]);
   const [subscriptions, setSubscriptions] = useState<string[]>([]);
   
@@ -73,24 +72,45 @@ export function UserProfilePage() {
           setWatchHistory([]);
         });
 
-      // Set liked videos and subscriptions from user object
-      if (user.likedVideos) {
-        setLikedVideos(user.likedVideos as any);
-      }
+      // Set subscriptions from user object
       if (user.subscriptions) {
         setSubscriptions(user.subscriptions);
+      }
+      
+      // Fetch user's favorites
+      if (user._id || user.id) {
+        apiClient
+          .get(`/api/users/${encodeURIComponent(user._id || user.id)}/favorites`)
+          .then(res => res.data)
+          .then(favorites => setFavoriteVideos(favorites))
+          .catch(error => {
+            console.error('Error loading favorites:', error);
+            setFavoriteVideos([]);
+          });
       }
     }
   }, [user]);
 
   const historyVideos = watchHistory
-    .map((h: any) => allVideos.find(v => v._id === h.videoId || v.id === h.videoId))
+    .map((h: any) => {
+      const videoId = h.videoId?._id || h.videoId?.id || h.videoId;
+      return allVideos.find(v => v._id === videoId || v.id === videoId);
+    })
     .filter(Boolean)
     .reverse()
     .slice(0, 12);
 
-  const likedVideosList = allVideos.filter(v => likedVideos.includes(v.id));
-  const favoriteVideosList = allVideos.filter(v => favoriteVideos.includes(v.id));
+  // likedVideos is an array of video IDs (strings), not Video objects
+  const likedVideosList = allVideos.filter(v => {
+    const videoId = v._id || v.id;
+    return user?.likedVideos?.includes(videoId);
+  });
+  
+  // favoriteVideos is from user.favorites array
+  const favoriteVideosList = allVideos.filter(v => {
+    const videoId = v._id || v.id;
+    return user?.favorites?.includes(videoId);
+  });
 
   useEffect(() => {
     if (!user) {
@@ -128,7 +148,7 @@ export function UserProfilePage() {
 
   const stats = [
     { label: 'Watched', value: historyVideos.length, icon: PlayCircle, color: 'from-[#FF7E00] to-[#FFB800]' },
-    { label: 'Liked', value: likedVideos.length, icon: Heart, color: 'from-[#6C00FF] to-[#8B3FFF]' },
+    { label: 'Liked', value: user?.likedVideos?.length || 0, icon: Heart, color: 'from-[#6C00FF] to-[#8B3FFF]' },
     { label: 'Favorites', value: favoriteVideos.length, icon: Star, color: 'from-[#FFB800] to-[#FF7E00]' },
     { label: 'Subscriptions', value: subscriptions.length, icon: Users, color: 'from-[#FF7E00] to-[#6C00FF]' },
   ];

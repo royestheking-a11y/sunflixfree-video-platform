@@ -8,9 +8,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/ui/dialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card';
-import { getAllAds, createAd, updateAd, deleteAd } from '../../lib/mongodb-storage';
-import type { Ad } from '../../lib/mongodb-storage';
+import apiClient from '../../lib/api-client';
 import { toast } from 'sonner';
+
+interface Ad {
+  _id?: string;
+  id?: string;
+  title: string;
+  imageUrl: string;
+  clickUrl: string;
+  position: 'banner' | 'sidebar' | 'between-rows' | 'pre-roll';
+  active: boolean;
+  impressions: number;
+  clicks: number;
+  createdAt?: string;
+}
 
 export function AdsPage() {
   const [ads, setAds] = useState<Ad[]>([]);
@@ -32,33 +44,52 @@ export function AdsPage() {
   }, []);
 
   const loadAds = async () => {
-    const all = await getAllAds();
-    // Normalize Mongo _id to id for frontend convenience
-    const normalized = (all || []).map((a: any) => ({ ...a, id: a._id || a.id }));
-    setAds(normalized);
+    try {
+      // Request all ads (including inactive) for admin panel
+      const response = await apiClient.get('/api/ads?admin=true');
+      const all = response.data || [];
+      // Normalize Mongo _id to id for frontend convenience
+      const normalized = all.map((a: any) => ({ ...a, id: a._id || a.id }));
+      setAds(normalized);
+    } catch (error) {
+      console.error('Error loading ads:', error);
+      toast.error('Failed to load ads');
+      setAds([]);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (editingAd) {
-      const updated = await updateAd(editingAd.id, { ...editingAd, ...formData });
-      if (updated) toast.success('Ad updated successfully!');
-      else toast.error('Failed to update ad');
-    } else {
-      const newAd: Partial<Ad> = {
-        ...formData,
-        impressions: 0,
-        clicks: 0,
-        createdAt: new Date().toISOString()
-      };
-      const created = await createAd(newAd);
-      if (created) toast.success('Ad created successfully!');
-      else toast.error('Failed to create ad');
-    }
+    try {
+      if (editingAd) {
+        const adId = editingAd._id || editingAd.id;
+        const response = await apiClient.put(`/api/ads/${adId}`, { ...editingAd, ...formData });
+        if (response && response.data) {
+          toast.success('Ad updated successfully!');
+        } else {
+          throw new Error('Failed to update ad');
+        }
+      } else {
+        const newAd: Partial<Ad> = {
+          ...formData,
+          impressions: 0,
+          clicks: 0,
+        };
+        const response = await apiClient.post('/api/ads', newAd);
+        if (response && response.data) {
+          toast.success('Ad created successfully!');
+        } else {
+          throw new Error('Failed to create ad');
+        }
+      }
 
-    await loadAds();
-    resetForm();
+      await loadAds();
+      resetForm();
+    } catch (error: any) {
+      console.error('Error saving ad:', error);
+      toast.error(error.response?.data?.error || 'Failed to save ad');
+    }
   };
 
   const handleEdit = (ad: Ad) => {
@@ -75,25 +106,36 @@ export function AdsPage() {
 
   const handleDelete = async (id: string) => {
     if (confirm('Are you sure you want to delete this ad?')) {
-      const ok = await deleteAd(id);
-      if (ok) {
-        await loadAds();
-        toast.success('Ad deleted successfully!');
-      } else {
-        toast.error('Failed to delete ad');
+      try {
+        const response = await apiClient.delete(`/api/ads/${id}`);
+        if (response) {
+          await loadAds();
+          toast.success('Ad deleted successfully!');
+        } else {
+          throw new Error('Failed to delete ad');
+        }
+      } catch (error: any) {
+        console.error('Error deleting ad:', error);
+        toast.error(error.response?.data?.error || 'Failed to delete ad');
       }
     }
   };
 
   const toggleActive = async (id: string) => {
-    const current = ads.find(a => a.id === id);
+    const current = ads.find(a => a.id === id || a._id === id);
     if (!current) return;
-    const updated = await updateAd(id, { active: !current.active });
-    if (updated) {
-      await loadAds();
-      toast.success(`Ad ${!current.active ? 'activated' : 'deactivated'}`);
-    } else {
-      toast.error('Failed to update ad status');
+    try {
+      const adId = current._id || current.id;
+      const response = await apiClient.put(`/api/ads/${adId}`, { ...current, active: !current.active });
+      if (response && response.data) {
+        await loadAds();
+        toast.success(`Ad ${!current.active ? 'activated' : 'deactivated'}`);
+      } else {
+        throw new Error('Failed to update ad status');
+      }
+    } catch (error: any) {
+      console.error('Error updating ad status:', error);
+      toast.error(error.response?.data?.error || 'Failed to update ad status');
     }
   };
 

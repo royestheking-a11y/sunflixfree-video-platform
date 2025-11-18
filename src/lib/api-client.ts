@@ -3,7 +3,24 @@
 
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+// In production on Vercel, API routes are on the same domain, so use relative path
+// In development, use the explicit API URL or default to localhost
+const getApiUrl = () => {
+  // If VITE_API_URL is explicitly set, use it
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL;
+  }
+  
+  // In production (Vercel), use relative path since API is on same domain
+  if (import.meta.env.PROD) {
+    return '';
+  }
+  
+  // Development fallback
+  return 'http://localhost:3001';
+};
+
+const API_URL = getApiUrl();
 
 // Create axios instance with default config
 export const apiClient = axios.create({

@@ -6,18 +6,27 @@ import { useAuth } from '../../contexts/AuthContext';
 import { motion } from 'framer-motion';
 
 export function AdminLayout() {
-  const { isAdmin, logout, user } = useAuth();
+  const { isAdmin, logout, user, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
     // Only redirect if we're sure the user is loaded and is not an admin
-    if (user !== null && !isAdmin) {
+    if (!loading && user !== null && !isAdmin) {
       navigate('/');
     }
-  }, [isAdmin, navigate, user]);
+  }, [isAdmin, navigate, user, loading]);
 
-  // Don't show anything while checking if user is admin
+  // Show loading state while checking auth
+  if (loading) {
+    return (
+      <div className="min-h-screen pt-20 bg-gradient-to-br from-background via-[#1A1A1D] to-background flex items-center justify-center">
+        <div className="text-white">Loading...</div>
+      </div>
+    );
+  }
+
+  // Don't show anything if not admin (will redirect)
   if (!isAdmin) {
     return null;
   }
